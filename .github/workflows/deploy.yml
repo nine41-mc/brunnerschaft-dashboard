@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -44,7 +44,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+      # GitHub findet das eben hochgeladene Artefakt manchmal noch nicht („Found 0 artifact(s)") —
+      # dann kurz warten und ein zweites Mal deployen; rot wird der Lauf erst, wenn auch das scheitert
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Kurz warten vor zweitem Deploy-Versuch
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 30
+      - id: deploy_retry
+        if: ${{ steps.deploy.outcome == 'failure' }}
         uses: actions/deploy-pages@v5
       - name: Push-Benachrichtigungen senden
         if: ${{ vars.PUSH_URL != '' }}
