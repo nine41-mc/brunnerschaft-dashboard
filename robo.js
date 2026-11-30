@@ -173,14 +173,22 @@ async function submit(tips) {
   const jar = {};
   const cook = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
   const grab = r => { for (const c of (r.headers.getSetCookie?.() || [])) { const m = c.match(/^([^=]+)=([^;]+)/); if (m) jar[m[1]] = m[2]; } };
-  // Login
-  const r1 = await fetch('https://www.kicktipp.de/info/profil/loginaction', {
-    method: 'POST', redirect: 'manual',
-    headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ kennung: email, passwort: pass, submitbutton: 'Anmelden' }),
-  });
-  grab(r1);
-  if (!jar.login) { console.error('Login fehlgeschlagen (kein Login-Cookie).'); return false; }
+  // Login — Kicktipp hakt gelegentlich (27.11.2026: kein Login-Cookie, 18 h vorher lief alles).
+  // Darum bis zu 3 Versuche mit Pause; geloggt werden nur Status + Redirect-Ziel, nie Zugangsdaten.
+  const WAITS = [0, 60, 120];
+  for (let i = 0; i < WAITS.length && !jar.login; i++) {
+    if (WAITS[i]) { console.log(`Neuer Login-Versuch in ${WAITS[i]} s …`); await new Promise(r => setTimeout(r, WAITS[i] * 1000)); }
+    try {
+      const r1 = await fetch('https://www.kicktipp.de/info/profil/loginaction', {
+        method: 'POST', redirect: 'manual',
+        headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ kennung: email, passwort: pass, submitbutton: 'Anmelden' }),
+      });
+      grab(r1);
+      if (!jar.login) console.warn(`Login-Versuch ${i + 1}: kein Login-Cookie (HTTP ${r1.status} → ${r1.headers.get('location') || 'kein Redirect'}).`);
+    } catch (e) { console.warn(`Login-Versuch ${i + 1}: ${e.message}`); }
+  }
+  if (!jar.login) { console.error(`Login fehlgeschlagen (kein Login-Cookie nach ${WAITS.length} Versuchen).`); return false; }
   // Tippabgabe-Formular laden
   const r2 = await fetch(`${BASE}tippabgabe?tippsaisonId=${SEASON}`, { headers: { ...UA, Cookie: cook() } });
   grab(r2);

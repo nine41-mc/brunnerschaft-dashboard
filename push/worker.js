@@ -293,7 +293,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsFor(req) });
     return withCors(await route(req, env), req);
   },
-  scheduled: (event, env) => event.cron === '*/5 * * * *' ? liveKick(env) : remind(event, env),
+  scheduled: (event, env) => event.cron === '*/5 * * * *' ? fiveMin(env) : remind(event, env),
 };
 
 async function route(req, env) {
@@ -361,21 +361,55 @@ async function route(req, env) {
     return json({ error: 'not found' }, 404);
 }
 
-// ⚡ Live-Anstoß: GitHub verschluckt geplante Workflows an Spieltagen gern komplett (z. B. 09.10.2026).
-// Cloudflare-Crons laufen zuverlässig — darum stößt der Worker alle 5 Min den Deploy an, solange ein Spiel läuft.
+// GitHub-Workflow per workflow_dispatch anstoßen (main).
 // Braucht das Secret GH_DISPATCH_TOKEN (Fine-grained PAT, nur dieses Repo, „Actions: Read and write").
-async function liveKick(env) {
+async function ghDispatch(env, wf) {
+  const r = await fetch(`https://api.github.com/repos/nine41-mc/brunnerschaft-dashboard/actions/workflows/${wf}/dispatches`, {
+    method: 'POST', body: JSON.stringify({ ref: 'main' }),
+    headers: { Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'brunnerschaft-worker' } });
+  console.log(`dispatch ${wf}: HTTP ${r.status}`);
+}
+
+const kickoff = m => new Date(m.matchDateTimeUTC || m.matchDateTime || 0).getTime();
+
+// Alle 5 Min: Live-Deploy während laufender Spiele + pünktlicher RoboSepp-Anstoß vor dem Spieltag
+async function fiveMin(env) {
   if (!env.GH_DISPATCH_TOKEN) return;
   try {
     const md = await (await fetch('https://api.openligadb.de/getmatchdata/bl1')).json();
-    const now = Date.now();
-    const live = (md || []).some(m => { const k = new Date(m.matchDateTimeUTC || m.matchDateTime || 0).getTime();
-      return k && now >= k - 5 * 60000 && now <= k + 135 * 60000; }); // Anpfiff −5 bis +135 Min (inkl. Nachspielzeit + Endstand)
-    if (!live) return;
-    await fetch('https://api.github.com/repos/nine41-mc/brunnerschaft-dashboard/actions/workflows/deploy.yml/dispatches', {
-      method: 'POST', body: JSON.stringify({ ref: 'main' }),
-      headers: { Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'brunnerschaft-worker' } });
-  } catch (e) {}
+    await liveKick(env, md || []);
+    await roboKick(env, md || []);
+  } catch (e) { console.log('fiveMin: ' + e.message); }
+}
+
+// ⚡ Live-Anstoß: GitHub verschluckt geplante Workflows an Spieltagen gern komplett (z. B. 09.10.2026).
+// Cloudflare-Crons laufen zuverlässig — darum stößt der Worker alle 5 Min den Deploy an, solange ein Spiel läuft.
+async function liveKick(env, md) {
+  const now = Date.now();
+  const live = md.some(m => { const k = kickoff(m);
+    return k && now >= k - 5 * 60000 && now <= k + 135 * 60000; }); // Anpfiff −5 bis +135 Min (inkl. Nachspielzeit + Endstand)
+  if (live) await ghDispatch(env, 'deploy.yml');
+}
+
+// 🤖 RoboSepp pünktlich: GitHub startete die Tipp-Crons zuletzt 8–10 h zu spät (Fr-Lauf 48 Min vor Anpfiff).
+// Der Worker stößt robo.yml darum selbst an — 26 h und 6 h vor dem ersten Anpfiff des nächsten Spieltags
+// (Fr 20:30 → Do 18:30 + Fr 14:30; englische Wochen klappen damit automatisch). Doppelte Läufe sind harmlos:
+// robo.js gibt beim zweiten Mal die gespeicherten Tipps identisch noch einmal ab.
+const ROBO_LEADS_H = [26, 6];
+async function roboKick(env, md) {
+  const now = Date.now();
+  let games = md;
+  if (!games.some(m => kickoff(m) > now)) { // OpenLigaDB zeigt bis Wochenmitte noch den alten Spieltag → nächsten holen
+    const grp = games[0]?.group?.groupOrderID, season = games[0]?.leagueSeason;
+    if (!grp || grp >= 34) return;
+    games = (await (await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}/${grp + 1}`)).json()) || [];
+  }
+  const kos = games.map(kickoff).filter(Boolean);
+  if (!kos.length) return;
+  const first = Math.min(...kos);
+  if (first <= now) return; // Spieltag läuft schon → nicht mittendrin neu tippen
+  const due = ROBO_LEADS_H.some(h => { const t = first - h * 3600e3; return now >= t && now < t + 5 * 60e3; }); // genau ein 5-Min-Tick
+  if (due) await ghDispatch(env, 'robo.yml');
 }
 
 // Tipp-Erinnerung: zwei Crons (08:00 + 15:00 UTC). Gesendet wird nur am Tag des ersten Anstoßes:

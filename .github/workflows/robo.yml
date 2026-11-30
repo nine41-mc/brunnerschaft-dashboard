@@ -2,10 +2,12 @@ name: 🤖 RoboBrunner tippt
 
 # Tippt den nächsten offenen Spieltag automatisch — Do abends + Fr vormittags (Sicherheitsnetz;
 # Kicktipp überschreibt identische Tipps einfach). Ohne Bot-Secrets beendet sich der Lauf harmlos.
+# Hauptauslöser ist seit 30.11.2026 der Cloudflare-Worker (push/worker.js → roboKick): 26 h + 6 h vor dem
+# ersten Anpfiff, per workflow_dispatch. Die GitHub-Crons bleiben nur als Reserve — sie kommen oft Stunden zu spät.
 on:
   schedule:
-    - cron: '0 16 * * 4'   # Do ~18:00 MESZ
-    - cron: '0 9 * * 5'    # Fr ~11:00 MESZ (Netz, falls Do verworfen wurde)
+    - cron: '0 16 * * 4'   # Do ~17:00 MEZ (Reserve)
+    - cron: '0 9 * * 5'    # Fr ~10:00 MEZ (Reserve)
   workflow_dispatch:
     inputs:
       dry:
@@ -19,6 +21,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: robo              # Worker-Anstoß + verspäteter Reserve-Cron nie parallel (sonst kollidiert der Commit)
+  cancel-in-progress: false
 
 jobs:
   tip:
