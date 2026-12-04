@@ -656,6 +656,66 @@
      "grund": "Dortmund zuhause, Leverkusen ist gut — aber BVB will sich beweisen."
     }
    ]
+  },
+  "12": {
+   "generatedAt": "2026-12-04T08:54:52.329Z",
+   "vorschau": null,
+   "tips": [
+    {
+     "h": "FC Bayern München",
+     "a": "SC Paderborn 07",
+     "tipp": "3:1",
+     "grund": "Bayern walzt Paderborn platt, die Münchner sind wieder im Saft."
+    },
+    {
+     "h": "Bayer 04 Leverkusen",
+     "a": "Bor. Mönchengladbach",
+     "tipp": "4:1",
+     "grund": "Leverkusen zerlegt Gladbach wie ein altes Fahrrad in der Werkstatt."
+    },
+    {
+     "h": "FC Augsburg",
+     "a": "1. FC Köln",
+     "tipp": "3:2",
+     "grund": "Augsburg und Köln spielen Tischtennis, am Ende gewinnt der Gastgeber knapp."
+    },
+    {
+     "h": "SC Freiburg",
+     "a": "1899 Hoffenheim",
+     "tipp": "3:1",
+     "grund": "Freiburg ist zu Hause einfach eine andere Hausnummer als Hoffenheim."
+    },
+    {
+     "h": "RB Leipzig",
+     "a": "FSV Mainz 05",
+     "tipp": "4:1",
+     "grund": "Leipzig dreht Mainz durch wie ein Mixer — keine Chance für die Rheinhessen."
+    },
+    {
+     "h": "1. FC Union Berlin",
+     "a": "Hamburger SV",
+     "tipp": "2:1",
+     "grund": "Union-Berlin-Fußball ist zäh wie Leder, HSV geht leer aus."
+    },
+    {
+     "h": "Eintracht Frankfurt",
+     "a": "Werder Bremen",
+     "tipp": "2:1",
+     "grund": "Frankfurt und Bremen spielen Risiko-Fußball, die Eintracht hat die besseren Nerven."
+    },
+    {
+     "h": "FC Schalke 04",
+     "a": "Borussia Dortmund",
+     "tipp": "1:2",
+     "grund": "Schalke ist Dortmunds liebster Sandsack, der BVB räumt auf."
+    },
+    {
+     "h": "SV Elversberg",
+     "a": "VfB Stuttgart",
+     "tipp": "2:1",
+     "grund": "Elversberg beißt und kratzt, Stuttgart kriegt's nicht locker vom Fleck."
+    }
+   ]
   }
  }
 }

@@ -1,7 +1,7 @@
 name: 🤖 RoboBrunner tippt
 
-# Tippt den nächsten offenen Spieltag automatisch — Do abends + Fr vormittags (Sicherheitsnetz;
-# Kicktipp überschreibt identische Tipps einfach). Ohne Bot-Secrets beendet sich der Lauf harmlos.
+# Berechnet RoboSepps Tipps für den nächsten offenen Spieltag und legt sie samt Begründungen + Vorschau
+# ins Repo (Dashboard). Abgabe bei Kicktipp seit 04.12.2026 von Hand: der Login hat eine Bot-Prüfung.
 # Hauptauslöser ist seit 30.11.2026 der Cloudflare-Worker (push/worker.js → roboKick): 26 h + 6 h vor dem
 # ersten Anpfiff, per workflow_dispatch. Die GitHub-Crons bleiben nur als Reserve — sie kommen oft Stunden zu spät.
 on:
@@ -35,10 +35,8 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci
-      - name: Tippen
+      - name: Tipps berechnen
         env:
-          KICKTIPP_BOT_EMAIL: ${{ secrets.KICKTIPP_BOT_EMAIL }}
-          KICKTIPP_BOT_PASSWORD: ${{ secrets.KICKTIPP_BOT_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "${{ inputs.backfill }}" ]; then node robo.js --backfill "${{ inputs.backfill }}";

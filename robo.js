@@ -2,7 +2,8 @@
 // Baut aus den bisherigen Saisonergebnissen ein kleines Tor-Modell (Angriff/Abwehr je Team,
 // Heimvorteil, Shrinkage zum Ligaschnitt) und tippt den nächsten Spieltag deterministisch.
 // Dry-Run:  node robo.js --dry          (zeigt nur die Tipps)
-// Ernst:    KICKTIPP_BOT_EMAIL/KICKTIPP_BOT_PASSWORD gesetzt -> loggt ein und gibt ab.
+// Normal:   berechnet + speichert Tipps, Begründungen und Vorschau in robo-tips.json (Dashboard).
+//           Die Abgabe bei Kicktipp passiert von Hand — der Kicktipp-Login hat eine Bot-Prüfung.
 import { JSDOM } from 'jsdom';
 
 const SEASON = '5422358';
@@ -73,7 +74,7 @@ async function llmRefine(tips, model, mdNo) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) { console.log('Kein ANTHROPIC_API_KEY — reines Statistik-Modell.'); return tips; }
   const lines = tips.map(t => `${t.h} – ${t.a} | Modell-Tipp ${t.th}:${t.ta} | erwartete Tore ${ (model.avgH*model.att(t.h)*model.def(t.a)).toFixed(2) }:${ (model.avgA*model.att(t.a)*model.def(t.h)).toFixed(2) }`).join('\n');
-  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Männerrunde "Brunnerschaft" (Achtung: Elias, Luisa und Marie sind Kinder — über sie keine Getränke-, Alkohol- oder Kneipenwitze. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Stammtisch-Experte, nicht wie eine Software). Hier der ${mdNo}. Bundesliga-Spieltag mit den Tipps meines Statistik-Modells:\n\n${lines}\n\nDeine Aufgabe: Prüfe jeden Tipp mit deinem Fußballwissen. Du darfst das Ergebnis anpassen, wenn du gute Gründe hast (Form, Kader, Derby-Logik) — realistisch bleiben (0-5 Tore). Zu JEDEM Spiel schreibst du GENAU EINEN frechen, kurzen Satz auf Deutsch als Begründung (max. 90 Zeichen, gern mit Augenzwinkern zu den Vereinen, nie beleidigend).\n\nAntworte NUR mit einem JSON-Array, exakt ein Objekt pro Spiel in derselben Reihenfolge:\n[{"tipp":"2:1","grund":"..."}]`;
+  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Runde "Brunnerschaft" (Achtung: gemischte Runde mit Frauen und Kindern — Elias, Luisa und Marie sind Kinder. Sprich die Runde nie als „Männer“ oder „Jungs“ an und mach keinerlei Anspielungen auf Bier, Maß, Wiesn, Alkohol, Getränke oder Kneipe. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Fußball-Experte, nicht wie eine Software). Hier der ${mdNo}. Bundesliga-Spieltag mit den Tipps meines Statistik-Modells:\n\n${lines}\n\nDeine Aufgabe: Prüfe jeden Tipp mit deinem Fußballwissen. Du darfst das Ergebnis anpassen, wenn du gute Gründe hast (Form, Kader, Derby-Logik) — realistisch bleiben (0-5 Tore). Zu JEDEM Spiel schreibst du GENAU EINEN frechen, kurzen Satz auf Deutsch als Begründung (max. 90 Zeichen, gern mit Augenzwinkern zu den Vereinen, nie beleidigend).\n\nAntworte NUR mit einem JSON-Array, exakt ein Objekt pro Spiel in derselben Reihenfolge:\n[{"tipp":"2:1","grund":"..."}]`;
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -121,7 +122,7 @@ async function llmPreview(tips, mdNo) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return null;
   const lines = tips.map(t => `${t.h} – ${t.a}: ${t.th != null ? t.th + ':' + t.ta : t.tipp}`).join('\n');
-  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Männerrunde "Brunnerschaft" (Achtung: Elias, Luisa und Marie sind Kinder — über sie keine Getränke-, Alkohol- oder Kneipenwitze. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Stammtisch-Experte, nicht wie eine Software). Gleich startet der ${mdNo}. Bundesliga-Spieltag, das sind deine Tipps:\n\n${lines}\n\nSchreibe eine freche Spieltags-Vorschau aus deiner Sicht: 2 bis 3 Sätze, max. 320 Zeichen, Augenzwinkern erlaubt, gern eine kleine Kampfansage an die menschlichen Tipper, nie beleidigend. Keine Ergebnisse, keine Rückschau. Antworte NUR mit JSON: {"vorschau":"..."}`;
+  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Runde "Brunnerschaft" (Achtung: gemischte Runde mit Frauen und Kindern — Elias, Luisa und Marie sind Kinder. Sprich die Runde nie als „Männer“ oder „Jungs“ an und mach keinerlei Anspielungen auf Bier, Maß, Wiesn, Alkohol, Getränke oder Kneipe. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Fußball-Experte, nicht wie eine Software). Gleich startet der ${mdNo}. Bundesliga-Spieltag, das sind deine Tipps:\n\n${lines}\n\nSchreibe eine freche Spieltags-Vorschau aus deiner Sicht: 2 bis 3 Sätze, max. 320 Zeichen, Augenzwinkern erlaubt, gern eine kleine Kampfansage an die menschlichen Tipper, nie beleidigend. Keine Ergebnisse, keine Rückschau. Antworte NUR mit JSON: {"vorschau":"..."}`;
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -153,7 +154,7 @@ async function llmReasons(games, mdNo) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) { console.log('Kein ANTHROPIC_API_KEY — Backfill braucht ihn.'); return null; }
   const lines = games.map(g => `${g.h} – ${g.a} | RoboSepps Tipp: ${g.tipp}`).join('\n');
-  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Männerrunde "Brunnerschaft" (Achtung: Elias, Luisa und Marie sind Kinder — über sie keine Getränke-, Alkohol- oder Kneipenwitze. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Stammtisch-Experte, nicht wie eine Software). Das sind deine bereits abgegebenen Tipps zum ${mdNo}. Bundesliga-Spieltag:\n\n${lines}\n\nSchreibe zu JEDEM Spiel GENAU EINEN frechen, kurzen Begründungssatz auf Deutsch (max. 90 Zeichen, Augenzwinkern erlaubt, nie beleidigend). WICHTIG: Du schreibst aus der Sicht VOR dem Spieltag — du kennst keine Ergebnisse, keine Rückschau, kein "hätte/wäre".\n\nAntworte NUR mit einem JSON-Array in derselben Reihenfolge: [{"grund":"..."}]`;
+  const prompt = `Du bist RoboSepp, der KI-Tipper der bayerisch angehauchten Kicktipp-Runde "Brunnerschaft" (Achtung: gemischte Runde mit Frauen und Kindern — Elias, Luisa und Marie sind Kinder. Sprich die Runde nie als „Männer“ oder „Jungs“ an und mach keinerlei Anspielungen auf Bier, Maß, Wiesn, Alkohol, Getränke oder Kneipe. Erwähne nie dein Modell, Statistiken, Daten oder Berechnungen — du redest wie ein Fußball-Experte, nicht wie eine Software). Das sind deine bereits abgegebenen Tipps zum ${mdNo}. Bundesliga-Spieltag:\n\n${lines}\n\nSchreibe zu JEDEM Spiel GENAU EINEN frechen, kurzen Begründungssatz auf Deutsch (max. 90 Zeichen, Augenzwinkern erlaubt, nie beleidigend). WICHTIG: Du schreibst aus der Sicht VOR dem Spieltag — du kennst keine Ergebnisse, keine Rückschau, kein "hätte/wäre".\n\nAntworte NUR mit einem JSON-Array in derselben Reihenfolge: [{"grund":"..."}]`;
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -164,67 +165,6 @@ async function llmReasons(games, mdNo) {
     const arr = JSON.parse(txt.slice(txt.indexOf('['), txt.lastIndexOf(']') + 1));
     return games.map((g, i) => ({ ...g, grund: String(arr[i]?.grund || '').slice(0, 120) || null }));
   } catch (e) { console.warn(`Backfill ST ${mdNo}: LLM fehlgeschlagen (${e.message}).`); return null; }
-}
-
-// ---------- Kicktipp-Login + Abgabe ----------
-async function submit(tips) {
-  const email = process.env.KICKTIPP_BOT_EMAIL, pass = process.env.KICKTIPP_BOT_PASSWORD;
-  if (!email || !pass) { console.log('Keine Bot-Zugangsdaten — nichts abgegeben.'); return false; }
-  const jar = {};
-  const cook = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
-  const grab = r => { for (const c of (r.headers.getSetCookie?.() || [])) { const m = c.match(/^([^=]+)=([^;]+)/); if (m) jar[m[1]] = m[2]; } };
-  // Login — Kicktipp hakt gelegentlich (27.11.2026: kein Login-Cookie, 18 h vorher lief alles).
-  // Darum bis zu 3 Versuche mit Pause; geloggt werden nur Status + Redirect-Ziel, nie Zugangsdaten.
-  const WAITS = [0, 60, 120];
-  for (let i = 0; i < WAITS.length && !jar.login; i++) {
-    if (WAITS[i]) { console.log(`Neuer Login-Versuch in ${WAITS[i]} s …`); await new Promise(r => setTimeout(r, WAITS[i] * 1000)); }
-    try {
-      const r1 = await fetch('https://www.kicktipp.de/info/profil/loginaction', {
-        method: 'POST', redirect: 'manual',
-        headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ kennung: email, passwort: pass, submitbutton: 'Anmelden' }),
-      });
-      grab(r1);
-      if (!jar.login) console.warn(`Login-Versuch ${i + 1}: kein Login-Cookie (HTTP ${r1.status} → ${r1.headers.get('location') || 'kein Redirect'}).`);
-    } catch (e) { console.warn(`Login-Versuch ${i + 1}: ${e.message}`); }
-  }
-  if (!jar.login) { console.error(`Login fehlgeschlagen (kein Login-Cookie nach ${WAITS.length} Versuchen).`); return false; }
-  // Tippabgabe-Formular laden
-  const r2 = await fetch(`${BASE}tippabgabe?tippsaisonId=${SEASON}`, { headers: { ...UA, Cookie: cook() } });
-  grab(r2);
-  const doc = new JSDOM(await r2.text()).window.document;
-  const form = doc.querySelector('form#tippabgabeForm, form[action*="tippabgabe"]');
-  if (!form) { console.error('Tippabgabe-Formular nicht gefunden.'); return false; }
-  const params = new URLSearchParams();
-  for (const inp of form.querySelectorAll('input[type=hidden]')) params.set(inp.name, inp.value);
-  // Felder je Spiel: die Reihen enthalten Heim/Gast-Inputs (Namen enden auf heimTipp/gastTipp)
-  const rows = [...form.querySelectorAll('tr')].filter(tr => tr.querySelector('input[name$="heimTipp"]'));
-  if (rows.length !== tips.length) console.warn(`Formular hat ${rows.length} Spiele, Modell ${tips.length} — fülle der Reihe nach.`);
-  rows.forEach((tr, i) => {
-    const hi = tr.querySelector('input[name$="heimTipp"]'), ai = tr.querySelector('input[name$="gastTipp"]');
-    if (hi && ai && tips[i]) { params.set(hi.name, String(tips[i].th)); params.set(ai.name, String(tips[i].ta)); }
-  });
-  params.set('submitbutton', 'Tipps speichern');
-  const action = new URL(form.getAttribute('action') || `${BASE}tippabgabe`, BASE).href;
-  // Diagnose (ohne Geheimnisse): was schicken wir wohin?
-  const tipFields = [...params.keys()].filter(k => /heimTipp|gastTipp/.test(k));
-  console.log(`Formular: action=${action} · ${rows.length} Spielzeilen · ${tipFields.length} Tippfelder (z. B. ${tipFields[0] || '—'})`);
-  const r3 = await fetch(action, { method: 'POST', redirect: 'manual',
-    headers: { ...UA, Cookie: cook(), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params });
-  grab(r3);
-  console.log('Abgabe-Antwort:', r3.status, '→', r3.headers.get('location') || '(kein Redirect)');
-  // Echte Verifikation: Formular neu laden und prüfen, ob die Werte gespeichert wurden
-  const r4 = await fetch(`${BASE}tippabgabe?tippsaisonId=${SEASON}`, { headers: { ...UA, Cookie: cook() } });
-  const doc2 = new JSDOM(await r4.text()).window.document;
-  const saved = [...doc2.querySelectorAll('input[name$="heimTipp"]')].map((inp, i) => {
-    const gast = doc2.querySelector(`input[name="${inp.name.replace('heimTipp', 'gastTipp')}"]`);
-    return `${inp.value || '–'}:${gast ? gast.value || '–' : '–'}`;
-  });
-  console.log('Gespeicherte Tipps laut Formular:', saved.join('  ') || '(keine Felder gefunden)');
-  const want = tips.map(t => `${t.th}:${t.ta}`);
-  const ok = want.every(w => saved.includes(w));
-  console.log(ok ? '✅ Verifikation OK — Tipps sind gespeichert.' : '❌ Verifikation FEHLGESCHLAGEN — Tipps nicht (vollständig) gespeichert!');
-  return ok;
 }
 
 // ---------- Hauptlauf ----------
@@ -281,6 +221,8 @@ async function submit(tips) {
   console.log(`🤖 RoboSepp tippt den ${nextNo}. Spieltag (Modell aus ${results.length} Ergebnissen${process.env.ANTHROPIC_API_KEY||process.argv.includes('--mock')?' + KI-Veredelung':''}):`);
   for (const t of tips) console.log(`   ${t.h} – ${t.a}:  ${t.th}:${t.ta}${t.grund?'  — „'+t.grund+'“':''}`);
   if (DRY) { console.log('(Dry-Run — nichts abgegeben)'); process.exit(0); }
-  const ok = await submit(tips);
-  process.exit(ok ? 0 : 1);
+  // Abgabe bei Kicktipp macht seit 04.12.2026 der Kassenwart von Hand: Kicktipps Login hat eine Bot-Prüfung
+  // (Cloudflare Turnstile) bekommen, die RoboSepp nicht umgeht. Tipps, Begründungen + Vorschau landen im Dashboard.
+  console.log('ℹ️  Abgabe bei Kicktipp bitte von Hand (Login hat eine Bot-Prüfung).');
+  process.exit(0);
 })().catch(e => { console.error('ROBO FEHLER:', e.message); process.exit(1); });
