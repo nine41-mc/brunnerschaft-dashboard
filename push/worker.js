@@ -356,6 +356,14 @@ async function route(req, env) {
       if (req.headers.get('Authorization') !== `Bearer ${env.NOTIFY_SECRET}`) return json({ error: 'unauthorized' }, 401);
       const msg = await req.json().catch(() => null);
       if (!msg || !msg.title) return json({ error: 'bad message' }, 400);
+      // Doppelt-Schutz: Ereignisse mit Schlüssel gehen nur einmal raus. Der Vorher-Stand kommt in der Action
+      // vom Pages-CDN, das bis zu 10 Min alte Kopien liefert (Cache-Buster wird ignoriert) — ohne Sperre
+      // ging „Spieltag ist durch" am 13.12.2026 viermal raus.
+      if (msg.once) {
+        const ok = 'once_' + String(msg.once).slice(0, 120);
+        if (await env.SUBS.get(ok)) return json({ skipped: 'duplicate', once: msg.once });
+        await env.SUBS.put(ok, '1', { expirationTtl: 30 * 86400 });
+      }
       return json(await broadcast(env, { title: msg.title, body: msg.body || '', tag: msg.tag || 'brun', channel: msg.channel || null, url: msg.url || 'https://nine41-mc.github.io/brunnerschaft-dashboard/' }));
     }
     return json({ error: 'not found' }, 404);

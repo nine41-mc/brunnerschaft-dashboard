@@ -1,6 +1,8 @@
 // Vergleicht den Push-Zustand vor dem Deploy (old-state.json, vom Live-Stand geholt)
 // mit dem frischen Build (dist/push-state.json) und schickt Ereignis-Pushes an den Worker.
 // Aufruf in der Action: node notify.js old-state.json
+// Jedes Ereignis trägt einen „once"-Schlüssel: Der Worker verschickt es nur einmal. Nötig, weil der Vorher-Stand
+// vom Pages-CDN bis zu 10 Min alt sein kann (Cache-Buster wird ignoriert) → sonst Mehrfach-Pushes.
 import fs from 'node:fs';
 
 const PUSH_URL = process.env.PUSH_URL;
@@ -20,15 +22,16 @@ const events = [];
 
 // 🎯 Neue Volltreffer (nur während Live-Spielen desselben Spieltags)
 if (neu.anyLive && oldSt.md === neu.md) {
+  const p4sum = Object.values(neu.p4 || {}).reduce((a, b) => a + b, 0);
   const hits = Object.keys(neu.p4).filter(n => (neu.p4[n] || 0) > (oldSt.p4?.[n] || 0)).map(nm);
-  if (hits.length === 1) events.push({ title: '🎯 Volltreffer!', body: `${hits[0]} trifft ein Ergebnis exakt — +4 Punkte`, tag: 'brun-p4', channel: 'p4', link: '#go=live' });
-  else if (hits.length > 1) events.push({ title: `🎯 ${hits.length}× Volltreffer!`, body: `${hits.join(', ')} treffen exakt — je +4 Punkte`, tag: 'brun-p4', channel: 'p4', link: '#go=live' });
+  if (hits.length === 1) events.push({ title: '🎯 Volltreffer!', body: `${hits[0]} trifft ein Ergebnis exakt — +4 Punkte`, tag: 'brun-p4', channel: 'p4', link: '#go=live', once: `${neu.id}-md${neu.md}-p4-${hits.join(',')}-${p4sum}` });
+  else if (hits.length > 1) events.push({ title: `🎯 ${hits.length}× Volltreffer!`, body: `${hits.join(', ')} treffen exakt — je +4 Punkte`, tag: 'brun-p4', channel: 'p4', link: '#go=live', once: `${neu.id}-md${neu.md}-p4-${hits.join(',')}-${p4sum}` });
 }
 
 // 👑 Führungswechsel
 // nur echte Überholung — bei Punktgleichheit wechselt Kicktipp die Reihenfolge ohne sportlichen Grund
 if (oldSt.leader && neu.leader && oldSt.leader !== neu.leader && neu.leaderPts > neu.secondPts) {
-  events.push({ title: '👑 Führungswechsel!', body: `${nm(neu.leader)} überholt ${nm(oldSt.leader)} — ${neu.leaderPts}:${neu.secondPts}`, tag: 'brun-lead', channel: 'lead', link: '#go=stand' });
+  events.push({ title: '👑 Führungswechsel!', body: `${nm(neu.leader)} überholt ${nm(oldSt.leader)} — ${neu.leaderPts}:${neu.secondPts}`, tag: 'brun-lead', channel: 'lead', link: '#go=stand', once: `${neu.id}-lead-${neu.leader}-${neu.leaderPts}-${neu.secondPts}` });
 }
 
 // 🏁 Spieltag beendet — mit Volltreffer-Bilanz und Schlusslicht-Gruß
@@ -37,12 +40,12 @@ if (oldSt.md === neu.md && !oldSt.mdDone && neu.mdDone) {
   const extra = (p4n ? ` · 🎯 ${p4n}× Volltreffer` : ' · 🎯 kein einziger Volltreffer')
     + (neu.last && neu.last !== neu.winner ? `\n🎪 Schlusslicht: ${(neu.lasts && neu.lasts.length ? neu.lasts : [neu.last]).map(nm).join(' & ')} (${neu.lastPts} P)` : '');
   const sieger = (neu.winners && neu.winners.length ? neu.winners : [neu.winner]).map(nm).join(' & ');
-  events.push({ title: `🏁 ${neu.md}. Spieltag ist durch!`, body: `${sieger.includes('&') ? 'Sieger (geteilt)' : 'Sieger'}: ${sieger} (${neu.winnerPts} P) 🎉${extra}\nZwischenstand: ${neu.top3.replace(/([A-Za-z_.7]+)/g, m => nm(m))}`, tag: 'brun-done', channel: 'done', link: '#go=live' });
+  events.push({ title: `🏁 ${neu.md}. Spieltag ist durch!`, body: `${sieger.includes('&') ? 'Sieger (geteilt)' : 'Sieger'}: ${sieger} (${neu.winnerPts} P) 🎉${extra}\nZwischenstand: ${neu.top3.replace(/([A-Za-z_.7]+)/g, m => nm(m))}`, tag: 'brun-done', channel: 'done', link: '#go=live', once: `${neu.id}-md${neu.md}-done` });
 }
 
 // ⭐ Bonusfrage aufgelöst
 if ((neu.bonusSolved || 0) > (oldSt.bonusSolved || 0)) {
-  events.push({ title: '⭐ Bonusfrage entschieden!', body: 'Kicktipp hat eine Saisonfrage aufgelöst — schau ins Dashboard.', tag: 'brun-bonus', channel: 'bonus', link: '#go=bonus' });
+  events.push({ title: '⭐ Bonusfrage entschieden!', body: 'Kicktipp hat eine Saisonfrage aufgelöst — schau ins Dashboard.', tag: 'brun-bonus', channel: 'bonus', link: '#go=bonus', once: `${neu.id}-bonus-${neu.bonusSolved}` });
 }
 
 if (!events.length) { console.log('Keine Ereignisse.'); process.exit(0); }
