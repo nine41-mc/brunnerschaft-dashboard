@@ -205,14 +205,18 @@ async function llmReasons(games, mdNo) {
   const rng = rngFor(SEASON + '-' + nextNo);
   let tips = (forceMd ? next : next.filter(g => g.rh == null)).map(g => { const [th, ta] = predict(model, g, rng); return { ...g, th, ta }; });
   const stored = forceMd ? null : loadStoredTips(nextNo);
-  if (stored && stored.length === tips.length) { // Spieltag schon getippt: identisch wiederholen (Fr-Sicherheitslauf)
-    tips = tips.map((t, i) => { const m = String(stored[i].tipp).match(/^(\d+):(\d+)$/);
-      return m ? { ...t, th: +m[1], ta: +m[2], grund: stored[i].grund } : t; });
-    console.log('Nutze gespeicherte Tipps vom ersten Lauf dieses Spieltags.');
-  } else if (!forceMd) {
-    tips = await llmRefine(tips, model, nextNo);
-    storeTips(nextNo, tips);
+  // Einmal gespeicherte Tipps sind fest: je Paarung wiederverwenden, nie überschreiben. (Am 12.12.2026 kam der
+  // Fr-Reservelauf erst nach dem ersten Spiel — 8 statt 9 offene Spiele, und der ganze Spieltag wurde neu getippt.)
+  const savedFor = g => (stored || []).find(t => t.h === g.h && t.a === g.a && /^\d+:\d+$/.test(t.tipp));
+  const fresh = tips.filter(t => !savedFor(t));
+  if (stored && !fresh.length) console.log('Nutze gespeicherte Tipps vom ersten Lauf dieses Spieltags.');
+  if (!forceMd && fresh.length) {
+    const neu = await llmRefine(fresh, model, nextNo);
+    if (!DRY) storeTips(nextNo, [...(stored || []), ...neu]);
+    tips = tips.map(t => neu.find(x => x.h === t.h && x.a === t.a) || t);
   }
+  tips = tips.map(t => { const g = savedFor(t); if (!g) return t;
+    const [th, ta] = g.tipp.split(':').map(Number); return { ...t, th, ta, grund: g.grund }; });
   // 🔮 Spieltags-Vorschau — einmal je Spieltag, erscheint im Dashboard bis zum Anpfiff
   if (!forceMd && !DRY && !(loadFile().mds[nextNo] || {}).vorschau) {
     const v = await llmPreview(tips, nextNo);
